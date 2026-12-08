@@ -1,29 +1,47 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "../context/AuthContext";
 
+const API = import.meta.env.VITE_API_URL;
 const SLOTS = ["09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30"];
 
 export default function BookAppointmentPage() {
+  const { token } = useAuth();
   const [doctors, setDoctors] = useState([]);
   const [doctorId, setDoctorId] = useState("");
   const [date, setDate] = useState("");
   const [timeSlot, setTimeSlot] = useState(SLOTS[0]);
   const [visitType, setVisitType] = useState("in-person");
+  const [message, setMessage] = useState("");
 
-  // Load the doctor list once when the page opens
   useEffect(() => {
-    fetch(`${import.meta.env.VITE_API_URL}/doctors`)
+    fetch(`${API}/doctors`)
       .then((r) => r.json())
-      .then((data) => setDoctors(data.data || data))
+      .then((data) => setDoctors(data.data || []))
       .catch(() => {});
   }, []);
 
-  // DERIVED during render: no useState for fee
+  // Derived during render: no useState for fee
   const selectedDoctor = doctors.find((d) => d._id === doctorId);
   const fee = selectedDoctor
     ? visitType === "video"
       ? Math.round(selectedDoctor.consultationFee * 0.8)
       : selectedDoctor.consultationFee
     : 0;
+
+  const handleSubmit = async () => {
+    setMessage("");
+    try {
+      const res = await fetch(`${API}/appointments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ doctorId, date, timeSlot, visitType }),
+      });
+      const data = await res.json();
+      setMessage(res.ok ? `Booked! Appointment No: ${data.data.appointmentNo}` : data.message);
+    } catch {
+      setMessage("Server error");
+    }
+  };
 
   return (
     <div style={{ maxWidth: 360, margin: "30px auto", display: "grid", gap: 10 }}>
@@ -50,7 +68,8 @@ export default function BookAppointmentPage() {
       </select>
 
       <p><strong>Payable fee: ₹{fee}</strong></p>
-      {/* Submit button + POST call are added in Task 2 */}
+      <button onClick={handleSubmit}>Book Appointment</button>
+      {message && <p>{message}</p>}
     </div>
   );
 }
